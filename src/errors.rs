@@ -78,6 +78,7 @@ impl<T> From<FloatError<T>> for GeneralError<T> {
             F::NegOverflow(v) => G::NegOverflow(v),
             F::PosOverflow(v) => G::PosOverflow(v),
             F::NotANumber(v) => G::Unrepresentable(v),
+            F::Fractional(v) => G::Unrepresentable(v),
         }
     }
 }
@@ -160,6 +161,7 @@ impl<T> From<FloatError<T>> for GeneralErrorKind {
             F::NegOverflow(..) => G::NegOverflow,
             F::PosOverflow(..) => G::PosOverflow,
             F::NotANumber(..) => G::Unrepresentable,
+            F::Fractional(..) => G::Unrepresentable,
         }
     }
 }
@@ -227,15 +229,20 @@ pub enum FloatError<T> {
     /// Input was not-a-number, which the target type could not represent.
     #[error("conversion target does not support not-a-number")]
     NotANumber(T),
+
+    /// Input was fractional, which the target type could not represent.
+    #[error("conversion target does not support fractional values")]
+    Fractional(T),
 }
 
 impl<T> FloatError<T> {
     /// Returns the value stored in this error.
     pub fn into_inner(self) -> T {
         match self {
-            FloatError::NegOverflow(v) | FloatError::PosOverflow(v) | FloatError::NotANumber(v) => {
-                v
-            }
+            FloatError::NegOverflow(v)
+            | FloatError::PosOverflow(v)
+            | FloatError::NotANumber(v)
+            | FloatError::Fractional(v) => v,
         }
     }
 }
@@ -369,6 +376,7 @@ where
             Err(NegOverflow(_)) => Ok(T::saturated_min()),
             Err(PosOverflow(_)) => Ok(T::saturated_max()),
             Err(NotANumber(v)) => Err(Unrepresentable(v)),
+            Err(Fractional(v)) => Err(Unrepresentable(v)),
         }
     }
 }

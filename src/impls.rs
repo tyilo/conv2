@@ -116,6 +116,33 @@ macro_rules! impl_float2int_round {
     };
 }
 
+macro_rules! impl_float2int_exact {
+    ($src:ty, $dst:ident, [$min:expr, $max:expr]) => {
+        as_item! {
+            impl crate::ValueFrom<$src> for $dst {
+                type Err = crate::errors::FloatError<$src>;
+
+                #[inline]
+                fn value_from(src: $src) -> Result<$dst, Self::Err> {
+                    if src.is_nan() {
+                        return Err(crate::errors::FloatError::NotANumber(src));
+                    }
+                    if src < $min  {
+                        return Err(crate::errors::FloatError::NegOverflow(src));
+                    }
+                    if src > $max {
+                        return Err(crate::errors::FloatError::PosOverflow(src));
+                    }
+                    if src.fract() != 0.0 {
+                        return Err(crate::errors::FloatError::Fractional(src));
+                    }
+                    Ok(unsafe { src.to_int_unchecked::<$dst>() })
+                }
+            }
+        }
+    };
+}
+
 /// A fallible float->int conversion, with an implicit truncation for large integers.
 ///
 /// By "large integers" we mean those that won't have any fractional part in the
@@ -369,6 +396,7 @@ macro_rules! num_conv_float2int {
     // Convert float->int, using explicit min and max range limits.
     ($src:ty => [$min:expr, $max:expr] $dst:ident) => {
         as_item! {
+            impl_float2int_exact! { $src, $dst, [$min, $max] }
             impl_float2int_trunc_large! { $src, $dst, [$min, $max], crate::DefaultApprox }
             impl_float2int_trunc_large! { $src, $dst, [$min, $max], crate::RoundToZero }
             impl_float2int_round! { $src, $dst, [$min, $max], crate::RoundToNearest, approx: |s| s.round() }
@@ -380,6 +408,7 @@ macro_rules! num_conv_float2int {
     // Convert float->int, using the destination type's MIN and MAX as the allowed range.
     ($src:ty => $dst:ident) => {
         as_item! {
+            impl_float2int_exact! { $src, $dst, [$dst::MIN as $src, $dst::MAX as $src] }
             impl_float2int_trunc! { $src, $dst, [$dst::MIN as $src - 1.0, $dst::MAX as $src + 1.0], crate::DefaultApprox }
             impl_float2int_trunc! { $src, $dst, [$dst::MIN as $src - 1.0, $dst::MAX as $src + 1.0], crate::RoundToZero }
             impl_float2int_round! { $src, $dst, [$dst::MIN as $src, $dst::MAX as $src], crate::RoundToNearest, approx: |s| s.round() }
